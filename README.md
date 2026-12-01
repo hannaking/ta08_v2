@@ -1,5 +1,5 @@
 # Run Instructions #
-In Android Studio, use the emulator with a medium phone running Android 17.0 and API 37.1-ext23. All app features are available from the single app screen.
+In Android Studio, use the emulator with a medium phone running Android 17.0 and API 37.1. All app features are available from the single app screen.
 
 # Resources Used #
 In no particular order,
