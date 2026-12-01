@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.Point
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -43,9 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,172 +60,57 @@ import kotlinx.coroutines.launch
 import com.example.ta08_v2.ui.theme.Ta08_v2Theme
 import java.io.OutputStream
 
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            Ta08_v2Theme {
-                Ta08_v2Theme(content = ::App)
+            Ta08_v2Theme{
+                DrawingApp()
             }
         }
     }
 }
 
 @Composable
-fun App() {
-    val context = LocalContext.current.applicationContext
-    val coroutineScope = rememberCoroutineScope()
+fun DrawingApp() {
 
-    var currentColor by remember {mutableStateOf(Color.Black) }
-    val lines = remember { mutableStateListOf<Line>()}
-    var brushSize by remember { mutableFloatStateOf(10f)}
-    var isEraser by remember { mutableStateOf(false)}
+    Scaffold(
+        content = { padding ->
+            Column(modifier = Modifier.padding(padding)) {
+                Text("Draw here!", style = MaterialTheme.typography.headlineSmall)
+                DrawingCanvas()
+            }
+        }
+    )
+}
 
-    val launcher = rememberLauncherForActivityResult(
-        contract= ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (!granted) {
-            Toast.makeText(context, "Requires Permissions", Toast.LENGTH_SHORT).show()
+
+@Composable
+fun DrawingCanvas() {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val size = size
+        val points = mutableListOf<Point>()
+        val paint = Paint().apply {
+            style = Paint.Style.Stroke
+            color = Color.Black
+            strokeWidth = 10f
         }
-    }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q){
-            launcher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            ColorPicker { selectedColor ->
-                currentColor = selectedColor
-                isEraser = false
-            }
-            BrushSizeSelector(brushSize,
-                onSizeSelected = {selectedSize -> brushSize = selectedSize},
-                isEraser = isEraser,
-                keepMode = {keepEraserMode -> isEraser = keepEraserMode})
-            Button(onClick = {isEraser = true}) {
-                Text("Eraser")
-            }
-            Button(onClick = {lines.clear()}) {
-                Text("Reset")
-            }
-            Button(onClick = {coroutineScope.launch{saveDrawingToGallery(context, lines)}}) {
-                Text("Save")
-            }
-            Canvas(modifier = Modifier.fillMaxSize()
-                .background(Color.White)
-                .pointerInput(true) {
-                    detectDragGestures{ change, dragAmount -> change.consume()
-                    val line = Line(start = change.position - dragAmount,
-                        end = change.position,
-                        color = if (isEraser) Color.White else currentColor,
-                        width = brushSize
-                    )
-                    lines.add(line)
-                }})
-            {
-                lines.forEach{ line ->
-                    drawLine(
-                        color = line.color,
-                        start = line.start,
-                        end = line.end,
-                        strokeWidth = line.width,
-                        cap = StrokeCap.Round
-                    )
+        drawPath(
+            Path().apply {
+                points.forEach {
+                    moveTo(it.x, it.y)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun ColorPicker(onColorSelected: (Color) -> Unit){
-    val context = LocalContext.current.applicationContext
-    val colorMap = mapOf(Color.Red to "Red",
-        Color.Green to "Green",
-        Color.Blue to "Blue",
-        Color.Black to "Black")
-    Row {
-        colorMap.forEach { (color, name) ->
-            Box(Modifier.size(40.dp)
-                .background(color, CircleShape)
-                .padding(4.dp)
-                .clickable{
-                    onColorSelected(color)
-                    Toast.makeText(context, name, Toast.LENGTH_SHORT).show()
-                })
-        }
-    }
-}
-
-@Composable
-fun BrushSizeSelector(currentSize: Float,
-                      onSizeSelected: (Float) -> Unit,
-                      isEraser: Boolean,
-                      keepMode: (Boolean) -> Unit) {
-    var sizeText by remember { mutableStateOf(currentSize.toString())}
-
-    Row {
-        BasicTextField(
-            value = sizeText,
-            onValueChange = {
-                sizeText = it
-                val newSize = it.toFloatOrNull() ?: currentSize
-                onSizeSelected(newSize)
-                keepMode(isEraser)
             },
-            //textStyle = TextStyle(font_size = 16.sp),
-            modifier = Modifier.width(60.dp)
-                .background(Color.LightGray, CircleShape)
-                .padding(8.dp)
+            paint
         )
-        Text(" px", Modifier.align(Alignment.CenterVertically))
-    }
-}
-
-data class Line(val start : Offset,
-                val end: Offset,
-                val color: Color,
-                val width: Float = 10f)
-
-suspend fun saveDrawingToGallery(context: Context,
-                                 lines: List<Line>){
-    val bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
-    bitmap.applyCanvas{
-        drawColor(android.graphics.Color.WHITE)
-        lines.forEach {line ->
-            val paint = Paint().apply {
-                color = line.color.toArgb()
-                strokeWidth = line.width
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-            drawLine(line.start.x, line.start.y, line.end.x, line.end.y, paint)
-        }
-    }
-    val contentValues = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, "drawing_${System.currentTimeMillis()}.png")
-        put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/ta08_v2")
-    }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-
-    if (uri != null) {
-        val outputStream: OutputStream? = resolver.openOutputStream(uri)
-        outputStream.use {
-            if (it != null) {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-        }
-        Toast.makeText(context, "Saved to Gallery", Toast.LENGTH_SHORT).show()
-    } else {
-        Toast.makeText(context, "Save Failed", Toast.LENGTH_SHORT).show()
     }
 }
 
