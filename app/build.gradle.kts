@@ -5,9 +5,7 @@ plugins {
 
 android {
     namespace = "com.example.ta08_v2"
-    compileSdk {
-        version = release(37)
-    }
+    compileSdkVersion("android-37.2-beta1")
 
     defaultConfig {
         applicationId = "com.example.ta08_v2"
